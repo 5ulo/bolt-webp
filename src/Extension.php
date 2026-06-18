@@ -12,27 +12,36 @@ use Symfony\Component\DependencyInjection\Reference;
 /**
  * Bolt WebP Converter Extension
  *
+ * Handles the conversion of images to WebP format.
+ *
  * @author EnjoyDev
  */
 class Extension extends BaseExtension
 {
+    /**
+     * {@inheritdoc}
+     */
     public function getName(): string
     {
         return 'Bolt WebP Converter';
     }
 
     /**
-     * Toto je kľúčová metóda pre Symfony Dependency Injection.
-     * Tu definujeme, že naša TwigExtension trieda má byť načítaná
-     * a že má dostať (inject) túto Extension triedu.
+     * Registers services with the Symfony Dependency Injection container.
+     *
+     * This method defines the TwigExtension service and injects the main
+     * Extension class into it, allowing the Twig filter to access the
+     * conversion logic.
+     *
+     * @param ContainerBuilder $container The container builder
      */
     public function registerServices(ContainerBuilder $container): void
     {
-        // Registrujeme TwigExtension ako službu
+        // Register the TwigExtension as a service
         $container->register(\EnjoyDev\BoltWebp\TwigExtension::class)
-            // Injectneme hlavnú Extension, aby sme mohli volať createWebpThumbnail
+            // Inject the main Extension to access the createWebpThumbnail method
             ->addArgument(new Reference(\EnjoyDev\BoltWebp\Extension::class))
-            // Toto značka povie Symfony, aby ju automaticky pridala do Twigu
+            // Tag as a twig.extension so Symfony automatically picks it up
             ->addTag('twig.extension');
     }
 
@@ -49,28 +58,28 @@ class Extension extends BaseExtension
      */
     private function getPublicDir(): string
     {
-        // 1. Current working directory
+        // 1. Check current working directory
         $cwd = getcwd();
         if (is_dir($cwd . '/files')) {
             return $cwd;
         }
 
-        // 2. Project directory + /public
+        // 2. Check project directory + /public
         try {
             $projectDir = $this->getContainer()->getParameter('kernel.project_dir');
             if ($projectDir && is_dir($projectDir . '/public/files')) {
                 return $projectDir . '/public';
             }
         } catch (\Exception $e) {
-            // Ignore
+            // Ignore parameter errors
         }
 
-        // 3. DOCUMENT_ROOT
+        // 3. Check DOCUMENT_ROOT
         if (isset($_SERVER['DOCUMENT_ROOT']) && is_dir($_SERVER['DOCUMENT_ROOT'] . '/files')) {
             return $_SERVER['DOCUMENT_ROOT'];
         }
 
-        // 4. Relative paths from extension directory
+        // 4. Check relative paths from extension directory
         $possiblePaths = [
             __DIR__ . '/../../public',
             __DIR__ . '/../../../public',
@@ -83,12 +92,12 @@ class Extension extends BaseExtension
             }
         }
 
-        // Fallback
+        // Fallback to CWD
         return $cwd;
     }
 
     /**
-     * Extracts image path from various field types.
+     * Extracts the image path from various Bolt field types.
      *
      * Supports:
      * - Image object
@@ -97,6 +106,7 @@ class Extension extends BaseExtension
      * - Array with 'path' or 'filename' keys
      *
      * @param mixed $field The image field to process
+     *
      * @return string|Image|null The image path or Image object
      */
     private function getImageFromField($field)
@@ -140,14 +150,14 @@ class Extension extends BaseExtension
     }
 
     /**
-     * Twig filter: webp_thumbnail
+     * Main method callable from Twig: webp_thumbnail
      *
-     * @param mixed  $imageField  Image field to convert
-     * @param int    $width       Target width (0 = auto-calculate)
-     * @param int    $height      Target height (0 = auto-calculate)
-     * @param string $fit         Fit mode: 'c', 'n', 'm', 'f', 's'
-     * @param int    $webpQuality WebP quality (0-100)
-     * @param string|null $customDir Custom output directory
+     * @param mixed       $imageField  Image field to convert
+     * @param int         $width       Target width (0 = auto-calculate)
+     * @param int         $height      Target height (0 = auto-calculate)
+     * @param string      $fit         Fit mode: 'c', 'n', 'm', 'f', 's'
+     * @param int         $webpQuality WebP quality (0-100)
+     * @param string|null $customDir   Custom output directory
      *
      * @return string Path to WebP image or original value on error
      */
@@ -182,12 +192,12 @@ class Extension extends BaseExtension
     /**
      * Processes direct WebP conversion from original image.
      *
-     * @param string $imagePath   Relative path to the original image
-     * @param int    $width       Target width
-     * @param int    $height      Target height
-     * @param string $fit         Fit mode
-     * @param int    $webpQuality WebP quality
-     * @param string|null $customDir Custom output directory
+     * @param string      $imagePath   Relative path to the original image
+     * @param int         $width       Target width
+     * @param int         $height      Target height
+     * @param string      $fit         Fit mode
+     * @param int         $webpQuality WebP quality
+     * @param string|null $customDir   Custom output directory
      *
      * @return string Relative path to the WebP image
      *

@@ -6,25 +6,38 @@ use Twig\Extension\AbstractExtension;
 use Twig\TwigFilter;
 
 /**
- * Trieda zodpovedná len za registráciu Twig filtrov.
+ * Twig Extension class responsible for registering the webp_thumbnail filter.
+ *
+ * This class acts as a bridge between Twig templates and the main
+ * Extension logic. It uses Dependency Injection to receive the
+ * main Extension instance.
  */
 class TwigExtension extends AbstractExtension
 {
-    private $extension;
+    private Extension $extension;
 
     /**
-     * Tu Symfony automaticky vloží instanciu hlavnej Extension triedy
-     * vďaka konfigurácii, ktorú sme spravili v Extension.php -> registerServices.
+     * Constructor.
+     *
+     * Symfony automatically injects the main Extension instance here
+     * thanks to the configuration in Extension.php -> registerServices.
+     *
+     * @param Extension $extension The main extension instance containing logic
      */
     public function __construct(Extension $extension)
     {
         $this->extension = $extension;
     }
 
+    /**
+     * {@inheritdoc}
+     *
+     * Returns the list of filters to add to the existing list.
+     */
     public function getFilters(): array
     {
         return [
-            // Keď v šablóne zavoláš |webp_thumbnail, zavolá sa to nad $this->extension
+            // Register 'webp_thumbnail' filter pointing to the main Extension method
             new TwigFilter('webp_thumbnail', [$this->extension, 'createWebpThumbnail']),
         ];
     }

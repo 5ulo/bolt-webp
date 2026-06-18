@@ -3,6 +3,15 @@
     "description": "Bolt CMS extension for converting images to WebP format with customizable thumbnails, fit modes, and quality settings.",
     "type": "bolt-extension",
     "license": "MIT",
+    "keywords": [
+        "bolt",
+        "cms",
+        "extension",
+        "webp",
+        "image",
+        "thumbnail",
+        "gd"
+    ],
     "authors": [
         {
             "name": "EnjoyDev",
@@ -11,6 +20,7 @@
     ],
     "require": {
         "php": ">=7.4",
+        "ext-gd": "*",
         "bolt/core": "^5.2|^6.0",
         "twig/twig": "^2.0|^3.0"
     },
@@ -21,7 +31,5 @@
     },
     "extra": {
         "entrypoint": "EnjoyDev\\BoltWebp\\Extension"
-    },
-    "minimum-stability": "dev",
-    "prefer-stable": true
+    }
 }

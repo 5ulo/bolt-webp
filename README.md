@@ -1,27 +1,26 @@
-
 # Bolt WebP Converter
 
 [![Bolt CMS](https://img.shields.io/badge/Bolt%20CMS-6.0-green)](https://boltcms.io)
-[![PHP](https://img.shields.io/badge/PHP-7.4%2B-blue)](https://php.net)
-[![MIT License](https://img.shields.io/badge/License-MIT-yellow)](https://opensource.org/licenses/MIT)
+[![PHP](https://img.shields.io/badge/PHP-8.0%2B-blue)](https://php.net)
+[![License](https://img.shields.io/badge/License-MIT-yellow)](https://opensource.org/licenses/MIT)
 
 A Bolt CMS extension that automatically converts images to WebP format with customizable thumbnails, fit modes, and quality settings.
 
 ## Features
 
-- 🚀 **Direct conversion** – Converts original images directly to WebP (no intermediate compression)
+- 🚀 **Direct conversion** – Converts original images directly to WebP (no intermediate compression artifacts)
 - 📐 **All fit modes** – Supports `crop`, `contain`, `max`, `fill`, and `stretch` modes
 - 🔍 **Smart sizing** – Handles width/height parameters intelligently (single dimension, both, or none)
 - 🎨 **Transparency support** – Preserves alpha channels for PNG and GIF images
 - 📁 **Custom paths** – Define your own output directories
 - ⚡ **Caching** – Generates WebP files only once, reuses them on subsequent requests
-- 🛡️ **Graceful fallback** – Returns original image if conversion fails
+- 🛡️ **Graceful fallback** – Returns original image path if conversion fails
 
 ## Requirements
 
-- PHP 7.4 or higher
-- Bolt CMS 5.2 or 6.0
-- GD extension with WebP support (`php-gd` with `--with-webp`)
+- PHP 8.0 or higher
+- Bolt CMS 6.0
+- GD extension with WebP support
 
 ## Installation
 
@@ -33,17 +32,25 @@ composer require enjoydev/bolt-webp
 
 ### 2. Clear the cache
 
+After installation, clear the cache to register the new Twig filter:
+
 ```bash
 bin/console cache:clear
 ```
 
 ### 3. Verify installation
 
+Ensure the extension is loaded:
+
 ```bash
 bin/console extensions:list
 ```
 
 You should see `EnjoyDev\BoltWebp\Extension` in the list.
+
+## Configuration
+
+This extension works out of the box with sensible defaults. No configuration file is required. If you need to adjust quality or default paths, you can do so directly in your Twig templates.
 
 ## Usage
 
@@ -86,9 +93,6 @@ If you specify only one dimension, the other will be calculated automatically to
 
 {# Height only (width calculated automatically) #}
 {% set img = record.image|webp_thumbnail(0, 600, 'c', 85) %}
-
-{# No dimensions (defaults to 100x100 crop) #}
-{% set img = record.image|webp_thumbnail(0, 0, 'c', 85) %}
 ```
 
 ### Custom Output Directory
@@ -103,26 +107,23 @@ You can specify a custom directory for the WebP files:
 {# Custom path with subdirectories #}
 {% set img = record.product_image|webp_thumbnail(1920, 1080, 'c', 85, 'uploads/products/featured') %}
 {# Result: /uploads/products/featured/soup-a1b2c3d4.webp #}
-
-{# With trailing slash (works the same) #}
-{% set img = record.product_image|webp_thumbnail(1920, 1080, 'c', 85, 'food/') %}
-{# Result: /thumbs/food/soup-a1b2c3d4.webp #}
 ```
 
-### With Picture Element (Responsive)
+### Responsive Images (Picture Element)
+
+This is the recommended way to use WebP for better performance:
 
 ```twig
 <picture>
     <source type="image/webp" srcset="{{ record.image|webp_thumbnail(1920, 1080, 'c', 85) }}">
     <source type="image/jpeg" srcset="{{ record.image|thumbnail(1920, 1080, fit='c', quality=85) }}">
-    <img src="{{ record.image|thumbnail(1920, 1080, fit='c', quality=85) }}" alt="Responsive image">
+    <img src="{{ record.image|thumbnail(1920, 1080) }}" alt="Responsive image">
 </picture>
 ```
 
-### Advanced Examples
+### Advanced Example (Multiple Sizes)
 
 ```twig
-{# Responsive image with multiple sizes #}
 {% set img_mobile = record.image|webp_thumbnail(400, 600, 'c', 85, 'images/mobile') %}
 {% set img_tablet = record.image|webp_thumbnail(768, 1024, 'c', 85, 'images/tablet') %}
 {% set img_desktop = record.image|webp_thumbnail(1920, 1080, 'c', 85, 'images/desktop') %}
@@ -137,13 +138,13 @@ You can specify a custom directory for the WebP files:
 
 ## How It Works
 
-1. **Extract image** – Gets the image path from various field types (`ImageField`, `Image`, `FieldTranslation`)
+1. **Extract image** – Gets the image path from Bolt field types (`ImageField`, `Image`, `FieldTranslation`)
 2. **Calculate dimensions** – Processes width/height parameters and fit mode
 3. **Generate filename** – Creates unique filename with hash based on parameters
 4. **Check cache** – Returns existing WebP file if it exists
 5. **Convert** – Converts original image directly to WebP using GD library
-6. **Save** – Stores WebP file in specified directory
-7. **Return** – Returns URL path to the WebP image
+6. **Save** – Stores WebP file in the public directory (usually `public/thumbs`)
+7. **Return** – Returns relative URL path to the WebP image
 
 ## File Naming Convention
 
@@ -155,36 +156,30 @@ original_filename-[hash].webp
 
 Where `hash` is an 8-character MD5 hash based on dimensions, fit mode, quality, and original filename.
 
-Example:
+**Example:**
 - Original: `soup.png`
 - Output: `soup-a1b2c3d4.webp`
 
-## Output Paths
+## Maintenance
 
-| Input | Output |
-|-------|--------|
-| No custom path | `/thumbs/1920x1080_c_webp/soup-a1b2c3d4.webp` |
-| `'food'` | `/thumbs/food/soup-a1b2c3d4.webp` |
-| `'uploads/products/featured'` | `/uploads/products/featured/soup-a1b2c3d4.webp` |
+WebP files are generated once and stored permanently on your server. If you frequently update images or change dimensions, you might want to clean up old files.
 
-## Performance Tips
+### Cleaning up old files
 
-1. **Use caching** – The extension automatically caches WebP files. They're generated only once per parameter combination.
+You can remove unused WebP files by deleting the contents of the `public/thumbs` directory (or your custom directories) via FTP or a command line tool.
 
-2. **Choose appropriate quality** – Quality settings from 80-90 provide good balance between file size and quality.
+**Example command to remove all generated thumbnails:**
+```bash
+rm -rf public/thumbs/*
+```
 
-3. **Use fit modes wisely**:
-   - `crop` is best for consistent display dimensions
-   - `contain` preserves the entire image
-   - `max` prevents upscaling smaller images
-
-4. **Clean up unused files** – Consider removing old WebP files when images are deleted.
+*Note: Be careful not to delete folders that contain manually uploaded files if you use overlapping paths.*
 
 ## Troubleshooting
 
 ### WebP files not being generated
 
-Check that GD is installed with WebP support:
+Ensure GD is installed with WebP support:
 
 ```bash
 php -i | grep -i webp
@@ -192,36 +187,48 @@ php -i | grep -i webp
 
 You should see `WebP Support => enabled`.
 
+### Allowed memory size exhausted
+
+If you are processing very large images (e.g., 4000px+), PHP might run out of memory. Increase the memory limit in your `php.ini`:
+
+```ini
+memory_limit = 256M
+```
+
+Or temporarily in your script (not recommended for production):
+
+```php
+ini_set('memory_limit', '256M');
+```
+
 ### Permission issues
 
-Ensure the web server has write permissions to the output directories:
+Ensure the web server has write permissions to the output directories (usually `public/thumbs`):
 
 ```bash
 chmod -R 775 public/thumbs
 ```
 
-### Image not converting
+### Images not showing up
 
-Check the Bolt logs for errors:
+Check the Bolt logs for conversion errors:
 
 ```bash
 tail -f var/log/prod.log
 ```
 
+## Support
+
+Found a bug or have a feature request? Please report it on the GitHub issue tracker.
+
+- 🐛 **Report a bug:** [Create an Issue](https://github.com/5ulo/bolt-webp/issues)
+- 💡 **Feature request:** [Create an Issue](https://github.com/5ulo/bolt-webp/issues)
+- 📖 **Bolt Documentation:** [docs.boltcms.io](https://docs.boltcms.io)
+
 ## License
 
 This extension is released under the MIT License.
 
-## Support
-
-- [Bolt CMS Documentation](https://docs.boltcms.io)
-- [Bolt Forum](https://forum.boltcms.io)
-- [Bolt Slack](https://slack.boltcms.io)
-
 ## Credits
 
-Developed by [EnjoyDev](https://github.com/enjoydev) for the Bolt CMS community.
-
----
-
-**Bolt WebP Converter** – Making your Bolt CMS images faster and more efficient 🚀
+Developed by [EnjoyDev](https://github.com/5ulo) for the Bolt CMS community.
