@@ -11,3 +11,4 @@ appveyor.yaml
 vendor/
 composer.lock
 var/
+bolt-webp.code-workspace

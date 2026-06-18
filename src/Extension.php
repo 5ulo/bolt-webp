@@ -18,68 +18,38 @@ use Symfony\Component\DependencyInjection\Reference;
  */
 class Extension extends BaseExtension
 {
-    /**
-     * {@inheritdoc}
-     */
     public function getName(): string
     {
         return 'Bolt WebP Converter';
     }
 
-    /**
-     * Registers services with the Symfony Dependency Injection container.
-     *
-     * This method defines the TwigExtension service and injects the main
-     * Extension class into it, allowing the Twig filter to access the
-     * conversion logic.
-     *
-     * @param ContainerBuilder $container The container builder
-     */
     public function registerServices(ContainerBuilder $container): void
     {
-        // Register the TwigExtension as a service
         $container->register(\EnjoyDev\BoltWebp\TwigExtension::class)
-            // Inject the main Extension to access the createWebpThumbnail method
             ->addArgument(new Reference(\EnjoyDev\BoltWebp\Extension::class))
-            // Tag as a twig.extension so Symfony automatically picks it up
             ->addTag('twig.extension');
     }
 
-    /**
-     * Detects the public directory path.
-     *
-     * Tries multiple strategies to find the correct public directory:
-     * 1. Current working directory (script usually runs from public)
-     * 2. Project directory + /public
-     * 3. DOCUMENT_ROOT
-     * 4. Relative paths from __DIR__
-     *
-     * @return string Path to the public directory
-     */
     private function getPublicDir(): string
     {
-        // 1. Check current working directory
         $cwd = getcwd();
         if (is_dir($cwd . '/files')) {
             return $cwd;
         }
 
-        // 2. Check project directory + /public
         try {
             $projectDir = $this->getContainer()->getParameter('kernel.project_dir');
             if ($projectDir && is_dir($projectDir . '/public/files')) {
                 return $projectDir . '/public';
             }
         } catch (\Exception $e) {
-            // Ignore parameter errors
+            // Ignore
         }
 
-        // 3. Check DOCUMENT_ROOT
         if (isset($_SERVER['DOCUMENT_ROOT']) && is_dir($_SERVER['DOCUMENT_ROOT'] . '/files')) {
             return $_SERVER['DOCUMENT_ROOT'];
         }
 
-        // 4. Check relative paths from extension directory
         $possiblePaths = [
             __DIR__ . '/../../public',
             __DIR__ . '/../../../public',
@@ -92,23 +62,9 @@ class Extension extends BaseExtension
             }
         }
 
-        // Fallback to CWD
         return $cwd;
     }
 
-    /**
-     * Extracts the image path from various Bolt field types.
-     *
-     * Supports:
-     * - Image object
-     * - ImageField
-     * - FieldTranslation
-     * - Array with 'path' or 'filename' keys
-     *
-     * @param mixed $field The image field to process
-     *
-     * @return string|Image|null The image path or Image object
-     */
     private function getImageFromField($field)
     {
         if ($field instanceof Image) {
@@ -150,18 +106,57 @@ class Extension extends BaseExtension
     }
 
     /**
+     * Helper to extract Alt/Description text from various Bolt field types.
+     */
+    private function getImageMeta($field): ?string
+    {
+        $alt = null;
+
+        if ($field instanceof Image) {
+            // Bolt Image object might have methods to get description
+            if (method_exists($field, 'getDescription')) {
+                return $field->getDescription();
+            }
+        }
+
+        if ($field instanceof ImageField) {
+            $value = $field->getValue();
+            if (is_array($value)) {
+                // Priority to 'alt', fallback to 'description'
+                return $value['alt'] ?? $value['description'] ?? null;
+            }
+        }
+
+        if ($field instanceof FieldTranslation) {
+            if (method_exists($field, 'getValue')) {
+                $value = $field->getValue();
+                if (is_array($value)) {
+                    return $value['alt'] ?? $value['description'] ?? null;
+                }
+            }
+        }
+
+        // Fallback if it's an array directly
+        if (is_array($field)) {
+            return $field['alt'] ?? $field['description'] ?? null;
+        }
+
+        return $alt;
+    }
+
+    /**
      * Main method callable from Twig: webp_thumbnail
      *
      * @param mixed       $imageField  Image field to convert
-     * @param int         $width       Target width (0 = auto-calculate)
-     * @param int         $height      Target height (0 = auto-calculate)
-     * @param string      $fit         Fit mode: 'c', 'n', 'm', 'f', 's'
-     * @param int         $webpQuality WebP quality (0-100)
+     * @param int         $width       Target width
+     * @param int         $height      Target height
+     * @param string      $fit         Fit mode
+     * @param int         $webpQuality WebP quality
      * @param string|null $customDir   Custom output directory
      *
-     * @return string Path to WebP image or original value on error
+     * @return WebPImage|string Returns WebPImage object or original field on error
      */
-    public function createWebpThumbnail($imageField, int $width = 0, int $height = 0, string $fit = 'c', int $webpQuality = 85, ?string $customDir = null)
+    public function createWebpThumbnail($imageField, int $width = 0, int $height = 0, string $fit = 'm', int $webpQuality = 85, ?string $customDir = null)
     {
         $imagePath = $this->getImageFromField($imageField);
 
@@ -169,18 +164,21 @@ class Extension extends BaseExtension
             return $imageField;
         }
 
+        // Extract Alt text
+        $alt = $this->getImageMeta($imageField);
+
         if ($imagePath instanceof Image) {
             try {
                 $originalPath = $imagePath->getFullPath();
-                return $this->processDirectWebp($originalPath, $width, $height, $fit, $webpQuality, $customDir);
+                return $this->processDirectWebp($originalPath, $width, $height, $fit, $webpQuality, $customDir, $alt);
             } catch (\Exception $e) {
-                return $imagePath;
+                return $imageField;
             }
         }
 
         if (is_string($imagePath)) {
             try {
-                return $this->processDirectWebp($imagePath, $width, $height, $fit, $webpQuality, $customDir);
+                return $this->processDirectWebp($imagePath, $width, $height, $fit, $webpQuality, $customDir, $alt);
             } catch (\Exception $e) {
                 return $imagePath;
             }
@@ -191,6 +189,7 @@ class Extension extends BaseExtension
 
     /**
      * Processes direct WebP conversion from original image.
+     * Returns WebPImage object containing path and dimensions.
      *
      * @param string      $imagePath   Relative path to the original image
      * @param int         $width       Target width
@@ -198,12 +197,13 @@ class Extension extends BaseExtension
      * @param string      $fit         Fit mode
      * @param int         $webpQuality WebP quality
      * @param string|null $customDir   Custom output directory
+     * @param string|null $alt         Alt text
      *
-     * @return string Relative path to the WebP image
+     * @return WebPImage
      *
      * @throws \Exception If source image not found or conversion fails
      */
-    private function processDirectWebp(string $imagePath, int $width, int $height, string $fit, int $webpQuality, ?string $customDir): string
+    private function processDirectWebp(string $imagePath, int $width, int $height, string $fit, int $webpQuality, ?string $customDir, ?string $alt): WebPImage
     {
         $publicDir = $this->getPublicDir();
         $fullSourcePath = $publicDir . $imagePath;
@@ -252,21 +252,30 @@ class Extension extends BaseExtension
         $webpPath = preg_replace('#/+#', '/', $webpPath);
         $fullWebpPath = $publicDir . $webpPath;
 
-        // Return cached version if exists
+        // Check cache or process
+        $targetWidth = $width;
+        $targetHeight = $height;
+
         if (file_exists($fullWebpPath)) {
-            return $webpPath;
+            // File exists, get dimensions to return full object
+            $cachedInfo = getimagesize($fullWebpPath);
+            if ($cachedInfo) {
+                $targetWidth = $cachedInfo[0];
+                $targetHeight = $cachedInfo[1];
+            }
+        } else {
+            // Create output directory
+            $webpDirPath = dirname($fullWebpPath);
+            if (!is_dir($webpDirPath)) {
+                mkdir($webpDirPath, 0755, true);
+            }
+
+            // Convert to WebP
+            $this->convertOriginalToWebp($fullSourcePath, $fullWebpPath, $width, $height, $fit, $webpQuality);
         }
 
-        // Create output directory
-        $webpDirPath = dirname($fullWebpPath);
-        if (!is_dir($webpDirPath)) {
-            mkdir($webpDirPath, 0755, true);
-        }
-
-        // Convert to WebP
-        $this->convertOriginalToWebp($fullSourcePath, $fullWebpPath, $width, $height, $fit, $webpQuality);
-
-        return $webpPath;
+        // Return WebPImage object
+        return new WebPImage($webpPath, $targetWidth, $targetHeight, $alt);
     }
 
     /**

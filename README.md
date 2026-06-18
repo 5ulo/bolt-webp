@@ -14,6 +14,7 @@ A Bolt CMS extension that automatically converts images to WebP format with cust
 - 🎨 **Transparency support** – Preserves alpha channels for PNG and GIF images
 - 📁 **Custom paths** – Define your own output directories
 - ⚡ **Caching** – Generates WebP files only once, reuses them on subsequent requests
+- 📊 **Object Interface** – Returns a rich object with path, dimensions, and Alt text (v1.0.1+)
 - 🛡️ **Graceful fallback** – Returns original image path if conversion fails
 
 ## Requirements
@@ -54,23 +55,40 @@ This extension works out of the box with sensible defaults. No configuration fil
 
 ## Usage
 
+The `webp_thumbnail` filter returns a `WebPImage` object. This object contains the path, dimensions, and metadata, but can be used as a string for backward compatibility.
+
 ### Basic Usage
 
 ```twig
 {# Convert with default settings (crop fit, 85% quality) #}
 {% set img = record.product_image|webp_thumbnail(1920, 1080) %}
 
-{# Specify fit mode and quality #}
+{# Use directly in src attribute (Object is cast to string) #}
+<img src="{{ img }}" alt="Product image">
+```
+
+### Accessing Dimensions & Metadata (v1.0.1+)
+
+Because the filter returns an object, you can easily access the width, height, and Alt text of the generated WebP image.
+
+```twig
 {% set img = record.product_image|webp_thumbnail(1920, 1080, 'c', 85) %}
+
+<img 
+    src="{{ img.path }}" 
+    width="{{ img.width }}" 
+    height="{{ img.height }}" 
+    alt="{{ img.alt|default('My default alt text') }}"
+>
 ```
 
 ### Fit Modes
 
 | Mode | Parameter | Description |
 |------|-----------|-------------|
-| Crop (default) | `'c'` | Resizes to fill dimensions and crops excess data |
+| Max (default) | `'m'` or `'max'` | Fits within bounds without upscaling smaller images |
+| Crop | `'c'` | Resizes to fill dimensions and crops excess data |
 | Contain | `'n'` or `'contain'` | Fits image within bounds, maintains aspect ratio |
-| Max | `'m'` or `'max'` | Fits within bounds without upscaling smaller images |
 | Fill | `'f'` or `'fill'` | Fits within bounds, fills empty space with white background |
 | Stretch | `'s'` or `'stretch'` | Stretches exactly to dimensions (distorts image) |
 
@@ -111,13 +129,15 @@ You can specify a custom directory for the WebP files:
 
 ### Responsive Images (Picture Element)
 
-This is the recommended way to use WebP for better performance:
+This is the recommended way to use WebP for better performance. You can still use the object directly in `srcset`.
 
 ```twig
+{% set webp = record.image|webp_thumbnail(1920, 1080, 'c', 85) %}
+
 <picture>
-    <source type="image/webp" srcset="{{ record.image|webp_thumbnail(1920, 1080, 'c', 85) }}">
+    <source type="image/webp" srcset="{{ webp.path }}">
     <source type="image/jpeg" srcset="{{ record.image|thumbnail(1920, 1080, fit='c', quality=85) }}">
-    <img src="{{ record.image|thumbnail(1920, 1080) }}" alt="Responsive image">
+    <img src="{{ record.image|thumbnail(1920, 1080) }}" alt="{{ webp.alt }}">
 </picture>
 ```
 
@@ -144,7 +164,7 @@ This is the recommended way to use WebP for better performance:
 4. **Check cache** – Returns existing WebP file if it exists
 5. **Convert** – Converts original image directly to WebP using GD library
 6. **Save** – Stores WebP file in the public directory (usually `public/thumbs`)
-7. **Return** – Returns relative URL path to the WebP image
+7. **Return Object** – Returns `WebPImage` object containing path, width, height, and alt text
 
 ## File Naming Convention
 
