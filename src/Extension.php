@@ -67,6 +67,21 @@ class Extension extends BaseExtension
 
     private function getImageFromField($field)
     {
+        // Handle plain array (e.g. from collection/set fields in slideshow)
+        if (is_array($field)) {
+            if (isset($field['path'])) {
+                return $field['path'];
+            }
+            if (isset($field['filename'])) {
+                return '/files/' . $field['filename'];
+            }
+            // Return the array itself if it's a valid image array
+            if (isset($field['filename']) || isset($field['path'])) {
+                return $field;
+            }
+            return null;
+        }
+
         if ($field instanceof Image) {
             return $field;
         }
@@ -111,6 +126,11 @@ class Extension extends BaseExtension
     private function getImageMeta($field): ?string
     {
         $alt = null;
+
+        // Handle plain array (e.g. from collection/set fields in slideshow)
+        if (is_array($field)) {
+            return $field['alt'] ?? $field['description'] ?? null;
+        }
 
         if ($field instanceof Image) {
             // Bolt Image object might have methods to get description
@@ -159,6 +179,12 @@ class Extension extends BaseExtension
     public function createWebpThumbnail($imageField, int $width = 0, int $height = 0, string $fit = 'm', int $webpQuality = 85, ?string $customDir = null)
     {
         $imagePath = $this->getImageFromField($imageField);
+
+        // If we got an array back, it means it was a valid image array
+        if (is_array($imageField) && !is_string($imagePath)) {
+            // Return the array as-is for compatibility
+            return $imageField;
+        }
 
         if (!$imagePath) {
             return $imageField;
